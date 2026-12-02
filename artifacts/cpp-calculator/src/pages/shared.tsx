@@ -12,7 +12,7 @@ import { PrintScenario } from "@/components/editor/print-scenario";
 import { printWithTitle } from "@/lib/print";
 import { ApplicationChecklist } from "@/components/client/application-checklist";
 import type { ScenarioInputs } from "@/cpp";
-import logoUrl from "@assets/WhatsApp_Image_2021-03-10_at_11.22.35_AM_1777058431212.jpeg";
+import logoUrl from "@/assets/logo.svg";
 
 interface SharedPageProps {
   params: { token?: string };

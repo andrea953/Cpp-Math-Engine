@@ -19,7 +19,7 @@ import {
   type ScenarioInputs,
   type SurvivorInputs,
 } from "@/cpp";
-import { extractPdfText } from "@/cpp/pdfText";
+import { extractPdfDocument, type PdfExtractionResult } from "@/cpp/pdfText";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -384,6 +384,7 @@ function EarningsForm({ inputs, onChange }: InputsPanelProps) {
               </Button>
             </DialogTrigger>
             <SocImportDialog
+              birthYear={inputs.birthYear}
               onImport={(records) => {
                 handleImport(records);
                 setImportOpen(false);
@@ -464,28 +465,47 @@ function EarningsForm({ inputs, onChange }: InputsPanelProps) {
 }
 
 function SocImportDialog({
+  birthYear,
   onImport,
   onCancel,
 }: {
+  birthYear: number;
   onImport: (records: EarningsRecord[]) => void;
   onCancel: () => void;
 }) {
   const [text, setText] = useState("");
   const [loading, setLoading] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
+  const [pdfMeta, setPdfMeta] = useState<PdfExtractionResult | null>(null);
   const parsed = useMemo(() => (text.trim() ? parseSoc(text) : null), [text]);
+  const minEligibleYear = birthYear + 18;
+  const eligibleRecords = useMemo(
+    () => (parsed ? parsed.records.filter((r) => r.year >= minEligibleYear) : []),
+    [parsed, minEligibleYear],
+  );
+  const preAge18Count = parsed ? parsed.records.length - eligibleRecords.length : 0;
+  const pageStats = useMemo(() => {
+    if (!pdfMeta) return null;
+    return pdfMeta.pages.map((p) => ({
+      pageNumber: p.pageNumber,
+      itemCount: p.itemCount,
+      recordCount: p.text.trim() ? parseSoc(p.text).records.length : 0,
+    }));
+  }, [pdfMeta]);
 
   async function handleFile(file: File) {
     setFileError(null);
+    setPdfMeta(null);
     const isPdf =
       file.type === "application/pdf" ||
       file.name.toLowerCase().endsWith(".pdf");
     if (isPdf) {
       setLoading(true);
       try {
-        const extracted = await extractPdfText(file);
-        setText(extracted);
-        if (!extracted.trim()) {
+        const result = await extractPdfDocument(file);
+        setPdfMeta(result);
+        setText(result.text);
+        if (!result.text.trim()) {
           setFileError(
             "We could not read any text from that PDF. If it is a scanned image, please paste the table manually.",
           );
@@ -504,6 +524,10 @@ function SocImportDialog({
     reader.onerror = () => setFileError("Failed to read file.");
     reader.readAsText(file);
   }
+
+  const emptyPages = pageStats
+    ? pageStats.filter((p) => p.itemCount === 0).map((p) => p.pageNumber)
+    : [];
 
   return (
     <DialogContent className="max-w-2xl">
@@ -554,13 +578,16 @@ function SocImportDialog({
         <Textarea
           rows={10}
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => {
+            setText(e.target.value);
+            if (!e.target.value.trim()) setPdfMeta(null);
+          }}
           placeholder={"2018, 55900\n2019, 57400\n2020, 58700\n..."}
           className="font-mono text-xs"
         />
 
         {parsed ? (
-          <div className="rounded-md border bg-muted/30 p-3 text-xs">
+          <div className="space-y-1.5 rounded-md border bg-muted/30 p-3 text-xs">
             <div className="flex items-center justify-between">
               <span>
                 <strong>{parsed.records.length}</strong> records detected
@@ -574,8 +601,27 @@ function SocImportDialog({
                   : "—"}
               </span>
             </div>
+            {pageStats && pageStats.length > 1 && (
+              <div className="text-muted-foreground">
+                PDF: {pageStats.length} pages read (
+                {pageStats
+                  .map((p) => `Page ${p.pageNumber}: ${p.recordCount} yrs`)
+                  .join(" · ")}
+                )
+              </div>
+            )}
+            {emptyPages.length > 0 && pdfMeta && (
+              <div className="text-amber-600">
+                Page {emptyPages.join(", ")} of {pdfMeta.pageCount} contained no selectable text (it may be a scanned image). Please check or add any missing years below.
+              </div>
+            )}
+            {preAge18Count > 0 && (
+              <div className="text-amber-600">
+                {preAge18Count} year{preAge18Count === 1 ? "" : "s"} before age 18 ({minEligibleYear}) will be skipped based on the client&rsquo;s birth year ({birthYear}).
+              </div>
+            )}
             {parsed.warnings.length > 0 && (
-              <div className="mt-2 text-amber-600">{parsed.warnings.join(" ")}</div>
+              <div className="text-amber-600">{parsed.warnings.join(" ")}</div>
             )}
           </div>
         ) : null}
@@ -586,10 +632,10 @@ function SocImportDialog({
           Cancel
         </Button>
         <Button
-          disabled={!parsed || parsed.records.length === 0}
+          disabled={!parsed || eligibleRecords.length === 0}
           onClick={() => parsed && onImport(parsed.records)}
         >
-          Import {parsed?.records.length ?? 0} years
+          Import {eligibleRecords.length} years
         </Button>
       </DialogFooter>
     </DialogContent>

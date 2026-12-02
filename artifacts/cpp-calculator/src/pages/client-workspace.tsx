@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
 import { format } from "date-fns";
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Copy, FileText, GitCompare, Plus, RotateCw, Trash2, UserRound } from "lucide-react";
+import { AlertTriangle, ArrowRightLeft, Copy, FileText, GitCompare, Plus, RotateCw, Trash2, UserRound } from "lucide-react";
 import {
   useGetScenario,
   useListScenarios,
@@ -29,7 +29,10 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { buildDefaultInputs } from "@/cpp";
 import { AllClientsExitButton } from "@/components/client-guard";
+import { TransferScenariosDialog, type TransferTarget } from "@/components/transfer-scenarios-dialog";
+import { useAppAuth } from "@/lib/auth";
 import { emptyClientWorkspaceKey, scenariosForClient, setActiveAnchor } from "@/lib/client-session";
+import { usePracticeScope } from "@/lib/practice-scope";
 
 export default function ClientWorkspace({ params }: { params: { id?: string } }) {
   const anchorId = params.id ?? "";
@@ -44,7 +47,9 @@ export default function ClientWorkspace({ params }: { params: { id?: string } })
   const anchorQ = useGetScenario(anchorId, {
     query: { enabled: !!anchorId, queryKey: getGetScenarioQueryKey(anchorId), retry: false },
   });
-  const listQ = useListScenarios();
+  const { user } = useAppAuth();
+  const { isPracticeOwner, showAllClients, listQueryOptions } = usePracticeScope();
+  const listQ = useListScenarios(listQueryOptions);
   const createM = useCreateScenario();
   const deleteM = useDeleteScenario();
   const duplicateM = useDuplicateScenario();
@@ -52,6 +57,7 @@ export default function ClientWorkspace({ params }: { params: { id?: string } })
 
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [toDelete, setToDelete] = useState<Scenario | null>(null);
+  const [transferTarget, setTransferTarget] = useState<TransferTarget | null>(null);
 
   const anchor = anchorQ.data;
   // Retain the client's identity only in the existing in-memory query cache
@@ -226,6 +232,29 @@ export default function ClientWorkspace({ params }: { params: { id?: string } })
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
+            {isPracticeOwner && scenarios.length > 0 && (
+              <Button
+                variant="outline"
+                disabled={busy}
+                onClick={() => {
+                  const advisors = [
+                    ...new Set(
+                      scenarios
+                        .map((s) => (s as Scenario & { advisorEmail?: string }).advisorEmail)
+                        .filter(Boolean),
+                    ),
+                  ];
+                  setTransferTarget({
+                    label: clientName || anchor.title || "Client scenarios",
+                    scenarioIds: scenarios.map((s) => s.id),
+                    currentAdvisorEmail: advisors.length === 1 ? advisors[0] : undefined,
+                  });
+                }}
+                data-testid="button-workspace-transfer"
+              >
+                <ArrowRightLeft className="mr-2 h-4 w-4" /> Transfer
+              </Button>
+            )}
             <Button
               variant="secondary"
               disabled={busy || selectedIds.length < 2}
@@ -319,6 +348,19 @@ export default function ClientWorkspace({ params }: { params: { id?: string } })
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <TransferScenariosDialog
+        target={transferTarget}
+        onOpenChange={(open) => {
+          if (!open) setTransferTarget(null);
+        }}
+        onTransferred={(targetAdvisorEmail) => {
+          const myEmail = user?.email?.trim().toLowerCase();
+          if (!showAllClients && myEmail && targetAdvisorEmail.toLowerCase() !== myEmail) {
+            setActiveAnchor(null);
+            setLocation("/scenarios");
+          }
+        }}
+      />
     </div>
   );
 }

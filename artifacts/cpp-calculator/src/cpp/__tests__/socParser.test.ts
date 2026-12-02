@@ -204,3 +204,100 @@ Some random label
     expect(result.warnings.length).toBeGreaterThan(0);
   });
 });
+
+describe("SOC parser — multi-page Service Canada PDF layouts & edge cases", () => {
+  it("parses both pages of a 2-page Service Canada SOC without losing Page 1 or corrupting from headers/footers", () => {
+    const input = `11/30/2025, 2:15 PM\tStatement of Contributions - Canada Pension Plan
+Date of birth: March 15, 1976
+Statement Date: November 30, 2025
+Year\tBase contributions\tTotal contributions\tPensionable earnings
+1994\t$400.00\t$400.00\t$12,500.00
+1995\t$620.00\t$620.00\t$18,200.00
+2018\t$2,593.80\t$2,593.80\t$55,900.00 M
+2019\t$2,668.05\t$80.85\t$2,748.90\t$57,400.00 M\t$57,400.00 M
+Page 1 of 2
+
+11/30/2025, 2:15 PM\tStatement of Contributions - Canada Pension Plan
+Year\tBase\t1st add'l\t2nd add'l\tTotal\tPensionable\t1st add'l\t2nd add'l
+2020\t$2,898.00\t$210.00\t$3,108.00\t$58,700.00 M\t$58,700.00 M
+2024\t$3,867.50\t$307.50\t$188.00\t$4,363.00\t$68,500.00 M\t$68,500.00 M\t$4,700.00 M
+2025\t$4,034.10\t$317.85\t$396.00\t$4,747.95\t$71,300.00 M\t$71,300.00 M\t$9,900.00 M
+Page 2 of 2`;
+
+    const result = parseSoc(input);
+    expect(result.records).toEqual([
+      { year: 1994, pensionableEarnings: 12500 },
+      { year: 1995, pensionableEarnings: 18200 },
+      { year: 2018, pensionableEarnings: 55900 },
+      { year: 2019, pensionableEarnings: 57400 },
+      { year: 2020, pensionableEarnings: 58700 },
+      { year: 2024, pensionableEarnings: 73200 },
+      { year: 2025, pensionableEarnings: 81200 },
+    ]);
+  });
+
+  it("coalesces wrapped rows where Year appears on one line and amounts follow on the next", () => {
+    const input = `1994
+$800.00\t$800.00\t$25,000.00
+1995
+$850.00
+$26,500.00 M`;
+    const result = parseSoc(input);
+    expect(result.records).toEqual([
+      { year: 1994, pensionableEarnings: 25000 },
+      { year: 1995, pensionableEarnings: 26500 },
+    ]);
+  });
+
+  it("splits 2-column side-by-side SOC rows into separate years", () => {
+    const input = `1994\t$800.00\t$25,000.00\t2010\t$2,163.15\t$47,200.00 M
+1995\t$850.00\t$26,000.00\t2011\t$2,217.60\t$48,300.00 M`;
+    const result = parseSoc(input);
+    expect(result.records).toEqual([
+      { year: 1994, pensionableEarnings: 25000 },
+      { year: 1995, pensionableEarnings: 26000 },
+      { year: 2010, pensionableEarnings: 47200 },
+      { year: 2011, pensionableEarnings: 48300 },
+    ]);
+  });
+
+  it("accepts genuine earnings in the $1,966–$2,027 range while rejecting year ranges", () => {
+    const input = `Coverage period: 1966 - 2025
+Summary for 2020 to 2025
+1994\t$0.00\t$2,000.00
+1995\t$1,980.00
+1996, 2000`;
+    const result = parseSoc(input);
+    expect(result.records).toEqual([
+      { year: 1994, pensionableEarnings: 2000 },
+      { year: 1995, pensionableEarnings: 1980 },
+      { year: 1996, pensionableEarnings: 2000 },
+    ]);
+  });
+
+  it("handles dash/B below-exemption rows and French Canadian currency formatting", () => {
+    const input = `1994\t—\t—\tB
+2023\t3 754,45 $\t66 600,00 $ M`;
+    const result = parseSoc(input);
+    expect(result.records).toEqual([
+      { year: 1994, pensionableEarnings: 0 },
+      { year: 2023, pensionableEarnings: 66600 },
+    ]);
+  });
+
+  it("stops before a YMPE Reference Table appendix so Page 1 client earnings are not overwritten", () => {
+    const input = `1994\t$400.00\t$18,000.00
+1995\t$500.00\t$21,000.00
+
+YMPE Reference Table
+1966\t$5,000.00
+1994\t$34,400.00
+1995\t$34,900.00`;
+    const result = parseSoc(input);
+    expect(result.records).toEqual([
+      { year: 1994, pensionableEarnings: 18000 },
+      { year: 1995, pensionableEarnings: 21000 },
+    ]);
+  });
+});
+

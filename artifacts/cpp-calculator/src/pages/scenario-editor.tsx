@@ -30,6 +30,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { emptyClientWorkspaceKey, scenariosForClient, setActiveAnchor, setEditorDirty, useActiveAnchor } from "@/lib/client-session";
+import { usePracticeScope } from "@/lib/practice-scope";
 
 interface ScenarioEditorProps {
   params: { id?: string };
@@ -75,7 +76,8 @@ export default function ScenarioEditor({ params }: ScenarioEditorProps) {
   }, [id]);
   const anchor = useActiveAnchor();
   const workspaceHref = anchor ? `/clients/${anchor}` : id ? `/clients/${id}` : "/scenarios";
-  const { data: allScenarios } = useListScenarios();
+  const { listQueryOptions } = usePracticeScope();
+  const { data: allScenarios } = useListScenarios(listQueryOptions);
   const siblings = useMemo(
     () => (scenario && allScenarios ? scenariosForClient(scenario, allScenarios) : []),
     [scenario, allScenarios],

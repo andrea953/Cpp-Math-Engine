@@ -10,7 +10,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import logoUrl from "@assets/WhatsApp_Image_2021-03-10_at_11.22.35_AM_1777058431212.jpeg";
+import logoUrl from "@/assets/logo.svg";
 import {
   calculateCpp,
   calculateSurvivor,

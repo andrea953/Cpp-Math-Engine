@@ -11,7 +11,20 @@ import { logger } from "./lib/logger";
 
 const app: Express = express();
 
+if (process.env.CLERK_SECRET_KEY) {
+  app.use(CLERK_PROXY_PATH, clerkProxyMiddleware());
+}
+
+app.use(cors({ credentials: true, origin: true }));
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+
+if (process.env.CLERK_SECRET_KEY) {
+  app.use(clerkMiddleware());
+}
+
 app.use(
+  "/api",
   pinoHttp({
     logger,
     serializers: {
@@ -29,16 +42,7 @@ app.use(
       },
     },
   }),
+  router,
 );
-
-app.use(CLERK_PROXY_PATH, clerkProxyMiddleware());
-
-app.use(cors({ credentials: true, origin: true }));
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
-
-app.use(clerkMiddleware());
-
-app.use("/api", router);
 
 export default app;

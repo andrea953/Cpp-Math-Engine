@@ -2,7 +2,12 @@ import { useListScenarios, useCreateScenario, useDeleteScenario, useDuplicateSce
 import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
-import { Plus, MoreVertical, Trash2, Users, Calculator, GitCompare, Search, X } from "lucide-react";
+import { Plus, MoreVertical, Trash2, Users, Calculator, GitCompare, Search, X, AlertTriangle, RotateCw, ArrowRightLeft } from "lucide-react";
+import { useAppAuth } from "@/lib/auth";
+import { usePracticeScope } from "@/lib/practice-scope";
+import { TransferScenariosDialog, type TransferTarget } from "@/components/transfer-scenarios-dialog";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
 import { buildDefaultInputs } from "@/cpp";
 import {
   DropdownMenu,
@@ -26,13 +31,16 @@ import { buildClientIndex, searchClientIndex } from "./dashboard-search";
 export default function Dashboard() {
   const [, setLocation] = useLocation();
   const queryClient = useQueryClient();
-  const { data: scenarios = [], isLoading } = useListScenarios();
+  const { signOut } = useAppAuth();
+  const { isPracticeOwner, showAllClients, setShowAllClients, listQueryOptions } = usePracticeScope();
+  const { data: scenarios = [], isLoading, isError, error, refetch } = useListScenarios(listQueryOptions);
   const createScenario = useCreateScenario();
   const deleteScenario = useDeleteScenario();
   const duplicateScenario = useDuplicateScenario();
 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [searchQuery, setSearchQuery] = useState("");
+  const [transferTarget, setTransferTarget] = useState<TransferTarget | null>(null);
   const allClients = buildClientIndex(scenarios);
   const clients = searchClientIndex(allClients, searchQuery);
 
@@ -83,6 +91,19 @@ export default function Dashboard() {
           <p className="text-muted-foreground text-sm sm:text-base mt-1">Manage client CPP analyses.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+          {isPracticeOwner && (
+            <div className="flex items-center gap-2 rounded-lg border bg-white/80 px-3 py-1.5">
+              <Switch
+                id="toggle-all-advisors"
+                checked={showAllClients}
+                onCheckedChange={setShowAllClients}
+                data-testid="switch-all-advisors"
+              />
+              <Label htmlFor="toggle-all-advisors" className="cursor-pointer text-xs sm:text-sm font-medium">
+                All advisors&apos; clients
+              </Label>
+            </div>
+          )}
           {selectedIds.size >= 2 && (
             <Button
               variant="secondary"
@@ -137,6 +158,38 @@ export default function Dashboard() {
             <Card key={i} className="animate-pulse h-14" />
           ))}
         </div>
+      ) : isError ? (
+        <Card className="flex flex-col items-center justify-center px-6 py-12 text-center border-dashed" role="alert">
+          <CardContent className="p-0">
+            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10 text-destructive">
+              <AlertTriangle className="h-6 w-6" />
+            </div>
+            <h3 className="font-semibold text-lg">
+              {(error as { status?: number } | null)?.status === 401
+                ? "Please sign in to view your scenarios"
+                : "Could not load saved scenarios"}
+            </h3>
+            <p className="text-muted-foreground text-sm max-w-sm mx-auto mt-2 mb-4">
+              {(error as { status?: number } | null)?.status === 401
+                ? "Your session needs to be verified with Google Sign-In before loading saved client scenarios."
+                : "There was a problem connecting to the database. Try refreshing."}
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Button variant="outline" onClick={() => void refetch()}>
+                <RotateCw className="mr-2 h-4 w-4" /> Retry
+              </Button>
+              {(error as { status?: number } | null)?.status === 401 && (
+                <Button
+                  onClick={() => {
+                    void signOut().then(() => setLocation("/sign-in"));
+                  }}
+                >
+                  Sign in with Google
+                </Button>
+              )}
+            </div>
+          </CardContent>
+        </Card>
       ) : scenarios.length === 0 ? (
         <Card className="flex flex-col items-center justify-center h-64 text-center border-dashed">
           <CardContent className="pt-6">
@@ -199,6 +252,14 @@ export default function Dashboard() {
                         {clientScenarios.length} {clientScenarios.length === 1 ? "scenario" : "scenarios"}
                       </span>
                       <span>Updated {format(new Date(latestUpdatedAt), "MMM d, yyyy")}</span>
+                      {showAllClients && (() => {
+                        const advisors = [...new Set(clientScenarios.map((s) => s.advisorEmail).filter(Boolean))];
+                        return advisors.length > 0 ? (
+                          <span className="text-primary/80">
+                            {advisors.map((e) => e!.split("@")[0]).join(", ")}
+                          </span>
+                        ) : null;
+                      })()}
                     </div>
                   </div>
                 </div>
@@ -244,6 +305,20 @@ export default function Dashboard() {
                           <DropdownMenuItem onSelect={() => handleDuplicate(scenario.id)}>
                             Duplicate
                           </DropdownMenuItem>
+                          {isPracticeOwner && (
+                            <DropdownMenuItem
+                              onSelect={() =>
+                                setTransferTarget({
+                                  label: scenario.title || "Untitled scenario",
+                                  scenarioIds: [scenario.id],
+                                  currentAdvisorEmail: scenario.advisorEmail,
+                                })
+                              }
+                            >
+                              <ArrowRightLeft className="h-4 w-4" />
+                              Transfer scenario…
+                            </DropdownMenuItem>
+                          )}
                           <DropdownMenuItem
                             onSelect={() => handleDelete(scenario.id)}
                             className="text-destructive focus:text-destructive"
@@ -267,6 +342,29 @@ export default function Dashboard() {
                         </DropdownMenuItem>
                       </>
                     )}
+                    {isPracticeOwner && (
+                      <>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          onSelect={() => {
+                            const advisors = [
+                              ...new Set(
+                                clientScenarios.map((s) => s.advisorEmail).filter(Boolean),
+                              ),
+                            ];
+                            setTransferTarget({
+                              label: clientName || "Unassigned scenarios",
+                              scenarioIds: clientScenarios.map((s) => s.id),
+                              currentAdvisorEmail: advisors.length === 1 ? advisors[0] : undefined,
+                            });
+                          }}
+                          data-testid={`menu-transfer-client-${rowKey}`}
+                        >
+                          <ArrowRightLeft className="h-4 w-4" />
+                          Transfer client…
+                        </DropdownMenuItem>
+                      </>
+                    )}
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
@@ -274,6 +372,12 @@ export default function Dashboard() {
           })}
         </Card>
       )}
+      <TransferScenariosDialog
+        target={transferTarget}
+        onOpenChange={(open) => {
+          if (!open) setTransferTarget(null);
+        }}
+      />
     </div>
   );
 }

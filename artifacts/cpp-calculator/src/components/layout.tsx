@@ -1,7 +1,7 @@
 import { Link } from "wouter";
 import { useActiveAnchor } from "@/lib/client-session";
+import { useAppAuth } from "@/lib/auth";
 import { AllClientsExitButton } from "./client-guard";
-import { useClerk, useUser } from "@clerk/react";
 import { LogOut, User as UserIcon } from "lucide-react";
 import { Button } from "./ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "./ui/avatar";
@@ -13,11 +13,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
-import logoUrl from "@assets/WhatsApp_Image_2021-03-10_at_11.22.35_AM_1777058431212.jpeg";
+import logoUrl from "@/assets/logo.svg";
 
 export function Layout({ children }: { children: React.ReactNode }) {
-  const { user } = useUser();
-  const { signOut } = useClerk();
+  const { user, signOut } = useAppAuth();
   const anchor = useActiveAnchor();
   // Inside a client workspace, home/brand links stay pinned to that client.
   const homeHref = anchor ? `/clients/${anchor}` : "/scenarios";
@@ -56,12 +55,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   <div className="flex flex-col space-y-1">
                     <p className="text-sm font-medium leading-none">{user?.fullName}</p>
                     <p className="text-xs leading-none text-muted-foreground">
-                      {user?.primaryEmailAddress?.emailAddress}
+                      {user?.email}
                     </p>
                   </div>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => signOut()}>
+                <DropdownMenuItem onClick={() => void signOut()}>
                   <LogOut className="mr-2 h-4 w-4" />
                   <span>Log out</span>
                 </DropdownMenuItem>

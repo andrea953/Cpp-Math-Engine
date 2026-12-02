@@ -1,7 +1,7 @@
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import { CheckCircle2, TrendingUp, ShieldCheck } from "lucide-react";
-import logoUrl from "@assets/WhatsApp_Image_2021-03-10_at_11.22.35_AM_1777058431212.jpeg";
+import logoUrl from "@/assets/logo.svg";
 import { WhitePaper } from "@/components/white-paper";
 
 export default function Home() {

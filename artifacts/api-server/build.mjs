@@ -100,6 +100,9 @@ async function buildAll() {
       "puppeteer",
       "puppeteer-core",
       "electron",
+      "vite",
+      "@vitejs/plugin-react",
+      "@tailwindcss/vite",
     ],
     sourcemap: "linked",
     plugins: [

@@ -1,0 +1,12 @@
+<svg width="128" height="128" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="mc-grad" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4F7DF3" />
+      <stop offset="55%" stop-color="#6B5CE7" />
+      <stop offset="100%" stop-color="#E67A96" />
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#mc-grad)" />
+  <path d="M30 86V42H41L56 67L71 42H82V86H71V60L59 80H53L41 60V86H30Z" fill="white" />
+  <circle cx="95" cy="78" r="8" fill="white" fill-opacity="0.92" />
+</svg>

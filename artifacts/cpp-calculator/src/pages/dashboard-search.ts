@@ -1,10 +1,12 @@
 import type { Scenario } from "@workspace/api-client-react";
 
+export type ScenarioWithAdvisor = Scenario & { advisorEmail?: string };
+
 export interface ClientIndexRow {
   /** Empty when these scenarios have no client assigned. */
   clientName: string;
-  scenarios: Scenario[];
-  matchingScenarios: Scenario[];
+  scenarios: ScenarioWithAdvisor[];
+  matchingScenarios: ScenarioWithAdvisor[];
 }
 
 function searchTerms(searchTerm: string): string[] {
@@ -16,7 +18,7 @@ function matchesEveryTerm(text: string, terms: string[]): boolean {
   return terms.every((term) => normalizedText.includes(term));
 }
 
-export function buildClientIndex(scenarios: Scenario[]): ClientIndexRow[] {
+export function buildClientIndex(scenarios: ScenarioWithAdvisor[]): ClientIndexRow[] {
   const groups = new Map<string, ClientIndexRow>();
 
   for (const scenario of scenarios) {
@@ -57,7 +59,7 @@ export function searchClientIndex(
     const clientMatches = matchesEveryTerm(client.clientName, terms);
     const scenarioMatches = client.scenarios.filter((scenario) =>
       matchesEveryTerm(
-        `${scenario.clientName ?? ""} ${scenario.title} ${scenario.inputs.birthYear}`,
+        `${scenario.clientName ?? ""} ${scenario.title} ${scenario.inputs.birthYear} ${scenario.advisorEmail ?? ""}`,
         terms,
       ),
     );

@@ -1,14 +1,28 @@
 import { defineConfig } from "drizzle-kit";
-import path from "path";
+import * as dotenv from "dotenv";
 
-if (!process.env.DATABASE_URL) {
-  throw new Error("DATABASE_URL, ensure the database is provisioned");
+dotenv.config();
+
+const sqlHost = process.env.SQL_HOST;
+const sqlDbName = process.env.SQL_DB_NAME;
+const user = process.env.SQL_ADMIN_USER;
+const password = process.env.SQL_ADMIN_PASSWORD;
+
+if (!sqlHost || !sqlDbName || !user || !password) {
+  throw new Error(
+    "SQL_HOST, SQL_DB_NAME, SQL_ADMIN_USER, and SQL_ADMIN_PASSWORD must be set.",
+  );
 }
 
 export default defineConfig({
-  schema: path.join(__dirname, "./src/schema/index.ts"),
+  schema: "./src/schema/index.ts",
   dialect: "postgresql",
+  schemaFilter: ["public"],
   dbCredentials: {
-    url: process.env.DATABASE_URL,
+    host: sqlHost,
+    user,
+    password,
+    database: sqlDbName,
+    ssl: false,
   },
 });
